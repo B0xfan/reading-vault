@@ -4993,7 +4993,7 @@ class ReadingView extends ItemView {
     saleLine(s, true);
     const buy = s.createEl('button', { cls: 'a4r-ph-pro-buy', text: `Buy Pro · ${PRO_PRICE_TEXT}` });
     buy.onclick = () => window.open(PRO_BUY_URL);
-    s.createDiv({ cls: 'a4r-ph-note', text: 'Opens the store in your browser.' });
+    s.createDiv({ cls: 'a4r-ph-note', text: 'Opens the checkout in your browser.' });
     s.createDiv({ cls: 'a4r-ph-or', text: 'Already have Pro?' });
     const input = s.createEl('input', {
       type: 'text', cls: 'a4r-ph-key',
@@ -16722,7 +16722,7 @@ class ReadingSettingTab extends PluginSettingTab {
       st.createEl('b', { text: `Pro key #${lic.serial}` });
       // Asks first (buyer test 2026-09-26: one click removed Pro at once).
       s.addButton((b) => b.setButtonText('Remove key').onClick(() => {
-        new ConfirmModal(this.app, 'Remove your Pro key?', 'Pro turns off on every device that shares this vault until you paste the key again. Your key stays in your purchase email.', async () => {
+        new ConfirmModal(this.app, 'Remove your Pro key?', 'Pro turns off on every device that shares this vault until you paste the key again. Keep a copy of your key first.', async () => {
           await plugin.removeProKey();
           new Notice('Pro key removed.');
           this.redraw();
@@ -16740,7 +16740,7 @@ class ReadingSettingTab extends PluginSettingTab {
     saleLine(get.descEl);
     if (PRO_BUY_URL) get.addButton((b) => b.setButtonText('Buy Pro ↗').setCta().onClick(() => window.open(PRO_BUY_URL)));
 
-    const keySetting = new Setting(el).setName('Pro key').setDesc('Paste the key from your purchase email. It starts with RVPK-.');
+    const keySetting = new Setting(el).setName('Pro key').setDesc('Paste your Pro key. It starts with RVPK-.');
     keySetting.settingEl.addClass('a4r-settings-pro-key');
     const box = keySetting.settingEl.createDiv({ cls: 'a4r-settings-keybox' });
     const input = box.createEl('input', { type: 'text', attr: { placeholder: 'RVPK-…', 'aria-label': 'Pro key', spellcheck: 'false' } });
@@ -17304,7 +17304,7 @@ const DASHBOARD_PRO_UNLOCKED = true;
 // ---------------- Pro key (v0.17.0, hardened v0.18.2) ----------------
 // A Pro key is a numbered key with a signature:
 //   RVPK-K<6 digits>.<86-character base64url Ed25519 signature>
-// e.g. RVPK-K483921.… (99 characters, under Payhip's 100). The signature is
+// e.g. RVPK-K483921.… (99 characters). The signature is
 // Ed25519 over the text "K<6 digits>", made with the private key that only
 // John's Mac holds (scripts/pro-keys.js). The plugin checks it on this
 // computer with the public keys below: no internet, no expiry, so Pro and
@@ -17338,9 +17338,9 @@ const PRO_KEY_RE = /^RVPK-K(\d{6})\.([A-Za-z0-9_-]{86})$/;
 // Pro's English default voice before the computer's voice list is ready:
 // "the computer's own English voice", i.e. Natural voices off (v0.30.0).
 const EN_COMPUTER_VOICE = 'computer:en';
-// The Payhip store page "Buy Pro" opens (1.0.1, 2026-09-29; the same link
-// is the Buy link in public/README.md).
-const PRO_BUY_URL = 'https://payhip.com/WorkbenchGoods';
+// The checkout "Buy Pro" opens: redirects to Stripe (1.5.2, 2026-12-28; the
+// same link is the Buy link in public/README.md).
+const PRO_BUY_URL = 'https://getreadingvault.app/buy';
 // The user manual as a plain web page (GitHub Pages on the public repo, from its manual/ folder).
 const MANUAL_URL = 'https://b0xfan.github.io/reading-vault/manual/';
 
