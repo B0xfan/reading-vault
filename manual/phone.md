@@ -18,7 +18,7 @@ Your sync needs to copy plugin settings. With Obsidian Sync, turn on **Installed
 
 If the phone still shows "Reading Vault on phones is part of Pro", unlock it right there:
 
-1. Copy your key from your purchase email. It starts with **RVPK-**.
+1. Copy your Pro key. It starts with **RVPK-**.
 2. Paste it into the box on that screen and tap **Unlock**.
 
 Either way, your key is checked on your computer or phone, offline. It never goes online.

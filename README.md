@@ -144,14 +144,14 @@ Payment is required for full access: the features marked Pro below unlock with a
 | Highlight review |  | ✓ |
 | iPhone and iPad (iOS 17 or newer), with the phone's built-in voices |  | ✓ |
 
-Inside the plugin, Pro features carry a small "Pro" tag, and Settings has a "Get Pro" section with a Buy Pro button that opens the store page. Free copies also show a "Buy me a coffee" link (buymeacoffee.com, opens in your browser) under the Pro key box, and from November 26 to 30, 2026 a short sale line sits next to Get Pro. That's all the promotion in the plugin. The sale line is built in, with its dates fixed, and nothing in the plugin is loaded from the internet.
+Inside the plugin, Pro features carry a small "Pro" tag, and Settings has a "Get Pro" section with a Buy Pro button that opens the checkout page. Free copies also show a "Buy me a coffee" link (buymeacoffee.com, opens in your browser) under the Pro key box, and from November 26 to 30, 2026 a short sale line sits next to Get Pro. That's all the promotion in the plugin. The sale line is built in, with its dates fixed, and nothing in the plugin is loaded from the internet.
 
 ## Buy Pro
 
-**[Buy Reading Vault Pro](https://payhip.com/WorkbenchGoods)**, one time. $19 for the first 250 copies, then $29.
+**[Buy Reading Vault Pro](https://getreadingvault.app/buy)**, one time. $19 for the first 250 copies, then $29.
 
 - One payment, no subscription. Every future update is included.
-- Your key arrives by email right after purchase. Paste it in on your computer: Settings → Reading Vault → Pro license. Your iPhone or iPad picks it up with your vault, as long as your sync copies plugin settings.
+- Your key shows on the page right after you pay. Lost it? Email keys@getreadingvault.app from the address you paid with and it comes back automatically. Paste it in on your computer: Settings → Reading Vault → Pro license. Your iPhone or iPad picks it up with your vault, as long as your sync copies plugin settings.
 - The key is checked on your computer or phone, offline. Nothing is sent anywhere to check it.
 - The AI features (Ask the book, "Write with AI" summaries, "Explain in this sentence", "Draft with AI" for flashcards) are off until you add a key for your own account with Anthropic, OpenAI or OpenRouter. That provider bills you separately for what you use.
 

@@ -23,8 +23,10 @@ Everything else in this manual is free.
 ## Get Pro
 
 1. Go to Settings, then Reading Vault. **Pro license** is at the top.
-2. Under **Get Pro**, press **Buy Pro ↗**. This opens my store, Workbench Goods, on Payhip.
-3. After you pay, you'll get an email with your Pro key.
+2. Under **Get Pro**, press **Buy Pro ↗**. This opens the checkout in your web browser.
+3. Right after you pay, the page shows your Pro key. Copy it and keep it somewhere safe. Your receipt comes by email from Link, the checkout service.
+
+Lost your key? Email keys@getreadingvault.app from the address you paid with, and your key comes back automatically. If your key first came to you by email, it still works: search your mail for **RVPK-**, or write to me.
 
 ![The Pro license section with Get Pro and the Pro key box](images/pro-section.png)
 
@@ -32,7 +34,7 @@ Everything else in this manual is free.
 
 Unlock Pro on your computer. Your iPhone or iPad picks the key up with your vault, so you only do this once (see [Reading Vault on your iPhone or iPad](phone.md)).
 
-1. Copy the key from your purchase email. It starts with **RVPK-**.
+1. Copy your key. It starts with **RVPK-**.
 2. Paste it into the **Pro key** box.
 3. Press **Unlock Pro**.
 
