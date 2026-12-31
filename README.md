@@ -37,7 +37,7 @@ Also free: four sample books to try it with (Meditations, Pride and Prejudice, T
 - **Highlight review, Topic links and a reading dashboard.** Link highlights to your own Topic notes, get a few back each day, and see goals, streaks and charts.
 - **Cards outside the Reader.** Your due cards inside any note or your daily note, in the side panel, as a count in the bottom bar, as a message when Obsidian opens, and in a Due cards table. Each one starts off, so you switch on only the ones you want.
 - **Save and export.** Save looked-up words as notes, and save or copy your highlights.
-- **iPhone and iPad.** Your library, books and highlights on the phone (iOS 17 or newer), with the same license.
+- **iPhone and iPad.** Your library, books and highlights on the phone (iOS 17 or newer), with the same license. An iPad gets the computer screens: shelves, the reader with its side panel and the dashboard.
 
 ## Screenshots
 

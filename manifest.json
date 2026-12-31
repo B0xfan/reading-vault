@@ -1,7 +1,7 @@
 {
   "id": "reading-vault",
   "name": "Reading Vault",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "minAppVersion": "1.8.9",
   "description": "EPUB and PDF ebook reader for your vault. Highlights become notes and flashcards, plus bookmarks, offline dictionary and read-aloud (text to speech). Pro adds natural voices, audiobook mode and AI with your own key.",
   "author": "John Hesch",

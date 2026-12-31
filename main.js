@@ -835,9 +835,14 @@ function fmtSpeed(s) { return `${Number(s)}×`; }
 // Phones and tablets (iPhone plan step 4, built to the approved
 // 2026-10-09_reading-vault-phone-mockups.html). Obsidian sets
 // Platform.isMobile on a phone or tablet (and in its "emulate mobile"
-// mode); every phone layout below hangs off this one test, so a computer
-// never takes a phone path.
-function rvPhoneLayout() { return !!(Platform && Platform.isMobile); }
+// mode). Two tests, so a computer never takes a phone path:
+// rvMobile() is the device (touch, WebKit voices, no saved files, the Pro
+// lock), true on a phone or tablet; rvPhoneLayout() is the phone screens,
+// which an iPad skips for the computer screens (John, 2026-12-30).
+function rvMobile() { return !!(Platform && Platform.isMobile); }
+function rvPhoneLayout() { return rvMobile() && !Platform.isTablet; }
+// The settings key for "Listen bar hidden" on this device (see DEFAULT_SETTINGS).
+function rvListenHiddenKey() { return rvMobile() ? 'phoneListenBarHidden' : 'listenBarHidden'; }
 // How long a finger selection must stay still before the colour pop-up opens.
 const PHONE_SELECTION_SETTLE_MS = 500;
 // Android installs, but isn't supported yet (John, 2026-10-08): its Obsidian
@@ -1087,6 +1092,9 @@ const DEFAULT_SETTINGS = {
   ttsSpeed: 1.0, ttsLanguage: 'en', ttsVoices: {}, pageColour: 'auto', highlightsInBookNote: true, highlightsBackfillDone: false, inertHighlightsDone: false,
   textFont: 'serif', textSize: 16, lineSpacing: 1.85, textMargins: [34, 44], justifyText: false,
   listenBarHidden: false,
+  // A phone or tablet's own listenBarHidden, so hiding the bar on an iPad
+  // never hides it on the synced computer.
+  phoneListenBarHidden: false,
   // The phone's own speed step (shown value, see PHONE_TTS_SPEEDS), kept apart
   // from ttsSpeed so a synced settings file never gives a phone the Mac's
   // number or the Mac the phone's.
@@ -4270,7 +4278,7 @@ class ExportHighlightsModal extends Modal {
   }
 
   draw() {
-    if (rvPhoneLayout()) { this.drawPhone(); return; }
+    if (rvMobile()) { this.drawPhone(); return; }
     const { contentEl } = this;
     contentEl.empty();
     const st = this.state;
@@ -4614,6 +4622,8 @@ class ReadingView extends ItemView {
       if (this._softRefreshTimer) window.clearTimeout(this._softRefreshTimer);
       this._softRefreshTimer = window.setTimeout(() => {
         this._softRefreshTimer = null;
+        // A card session started meanwhile (Cards' Start): its own render ran, and a second drops its keyboard focus.
+        if (this.screen === 'cards' && this.cr && (this.cr.phase === 'run' || this.cr.phase === 'done')) return;
         // ...nor a shelf name being typed (v0.12.0).
         if (!this.editingNotes && !this.editingSummary && !this.creatingShelf && !this.renamingShelf && !this.newShelfForDetail) this.render();
       }, 300);
@@ -4657,8 +4667,8 @@ class ReadingView extends ItemView {
   // Book page "Listen": the Reader with the listening bar showing, reading
   // aloud from where you are once the page's text is ready.
   openBookAndListen(file) {
-    if (this.plugin.settings.listenBarHidden) {
-      this.plugin.settings.listenBarHidden = false;
+    if (this.plugin.settings[rvListenHiddenKey()]) {
+      this.plugin.settings[rvListenHiddenKey()] = false;
       this.plugin.saveSettings();
     }
     if (rvPhoneLayout()) this.phoneListenOpen = true;
@@ -4838,12 +4848,13 @@ class ReadingView extends ItemView {
     const root = container.createDiv({ cls: 'a4r-root' });
     const appEl = root.createDiv({ cls: 'a4r-app' });
     this._drawn = { screen: this.screen, book: this.currentBook };
-    // Phones and tablets have their own screens (iPhone plan step 4); a
-    // computer never enters this branch.
-    if (rvPhoneLayout()) {
+    // Phones have their own screens (iPhone plan step 4), and a phone or
+    // iPad without Pro its lock screen; a computer never enters this branch.
+    if (rvPhoneLayout() || this.plugin.phoneLocked()) {
       this.renderPhone(root, appEl, container, keepTop);
       return;
     }
+    container.removeClass('a4r-ph-host'); // an iPad just unlocked from the Pro screen gets its padding back
     this.renderChrome(appEl);
     this.renderTabs(appEl);
 
@@ -5354,11 +5365,15 @@ class ReadingView extends ItemView {
       const btn = r && (dir > 0 ? r.nextBtn : r.prevBtn);
       if (btn && !btn.disabled) btn.click();
     };
+    // The whole reading area listens, not just the page: in full screen the page is a borderless
+    // 820px column, and a sideways iPad's margins should turn pages too. The side panel is left out.
+    const area = pageWrap.parentElement || pageWrap;
+    const inPanel = (t) => !!(t && t.closest && t.closest('.a4r-side-panel'));
     let start = null;
-    pageWrap.addEventListener('touchstart', (e) => {
-      start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+    area.addEventListener('touchstart', (e) => {
+      start = e.touches.length === 1 && !inPanel(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
     }, { passive: true });
-    pageWrap.addEventListener('touchend', (e) => {
+    area.addEventListener('touchend', (e) => {
       if (!start || e.changedTouches.length !== 1) { start = null; return; }
       const dx = e.changedTouches[0].clientX - start.x;
       const dy = e.changedTouches[0].clientY - start.y;
@@ -5369,14 +5384,16 @@ class ReadingView extends ItemView {
         turn(dx < 0 ? 1 : -1);
       }
     }, { passive: true });
-    pageWrap.addEventListener('click', (e) => {
+    area.addEventListener('click', (e) => {
       if (this._phoneSwipeAt && Date.now() - this._phoneSwipeAt < 600) return;
       if (this._textSetClosedAt && Date.now() - this._textSetClosedAt < 600) return;
       if (hasSelection()) return;
       const t = e.target;
-      if (t && t.closest && t.closest('mark, a, button, input, textarea, select, .a4r-search-overlay, .a4r-pdf-mark')) return;
+      if (inPanel(t) || (t && t.closest && t.closest('mark, a, button, input, textarea, select, .a4r-search-overlay, .a4r-pdf-mark'))) return;
       const rect = pageWrap.getBoundingClientRect();
       if (!rect.width) return;
+      // A tap in the margin beside the page turns toward that side.
+      if (!pageWrap.contains(t)) { turn(e.clientX < rect.left + rect.width / 2 ? -1 : 1); return; }
       const x = (e.clientX - rect.left) / rect.width;
       if (x < 0.25) { turn(-1); return; }
       if (x > 0.75) { turn(1); return; }
@@ -5632,7 +5649,7 @@ class ReadingView extends ItemView {
     manualLink(headRight);
     const addBtn = headRight.createEl('button', { cls: 'a4r-add-btn', text: '+ Add books' });
 
-    const fileInput = body.createEl('input', { type: 'file', cls: 'a4r-display-none', attr: { accept: '.pdf,.epub', multiple: true } });
+    const fileInput = body.createEl('input', { type: 'file', cls: 'a4r-display-none', attr: { accept: '.epub,.pdf,application/epub+zip,application/pdf', multiple: true } }); // the MIME types let an iPad's Files picker offer EPUBs, as on the phone
     fileInput.onchange = () => { this.handleFiles(fileInput.files); fileInput.value = ''; };
     addBtn.onclick = () => fileInput.click();
 
@@ -6847,7 +6864,7 @@ class ReadingView extends ItemView {
     fsBtn.onclick = () => this.enterFullScreen();
     const fsExit = controls.createEl('button', { cls: 'a4r-rt-fs-exit' });
     fsExit.appendText('Exit full screen ');
-    fsExit.createEl('kbd', { text: 'Esc' });
+    if (!rvMobile()) fsExit.createEl('kbd', { text: 'Esc' });
     fsExit.onclick = () => this.exitFullScreen();
     const fsWhere = titleEl.createSpan({ cls: 'a4r-rt-fs-where' });
     const fsProgress = content.createDiv({ cls: 'a4r-fs-progress' });
@@ -6970,7 +6987,7 @@ class ReadingView extends ItemView {
       // Mac AND the user hasn't hidden it; the strip covers every other
       // case, including "no speechSynthesis at all" (nothing else would
       // ever occupy this slot then).
-      const showListen = !!window.speechSynthesis && (!this.plugin.settings.listenBarHidden || this.fullScreen);
+      const showListen = !!window.speechSynthesis && (!this.plugin.settings[rvListenHiddenKey()] || this.fullScreen);
       try {
         if (phone) {
           // Phone: where you are stays as one small line at the bottom;
@@ -7043,7 +7060,7 @@ class ReadingView extends ItemView {
     updateBookmarkBtn();
     r.updateBookmarkBtn = updateBookmarkBtn;
     if (listenToggleBtn) {
-      const barHidden = !!this.plugin.settings.listenBarHidden;
+      const barHidden = !!this.plugin.settings[rvListenHiddenKey()];
       listenToggleBtn.toggleClass('a4r-on', !barHidden);
       setTooltip(listenToggleBtn, barHidden ? 'Listen: show the listening bar' : 'Hide the listening bar');
       listenToggleBtn.onclick = () => (barHidden ? this.showListenBar(appEl) : this.hideListenBar(appEl));
@@ -7172,7 +7189,7 @@ class ReadingView extends ItemView {
     // effectively synchronous once its buffer is cached) because pageWrap
     // itself -- unlike its children -- is never replaced this render pass.
     if (r.uiPanel === 'search') this.renderSearchOverlay(pageWrap, r, appEl);
-    if (phone) this.wirePhoneTurns(pageWrap, content);
+    if (rvMobile()) this.wirePhoneTurns(pageWrap, content); // an iPad turns pages by finger too
   }
 
   // ==================== CONTENTS / SEARCH / BOOKMARKS ====================
@@ -7990,6 +8007,7 @@ class ReadingView extends ItemView {
     if (r.format !== 'epub') return;
     const page = pageWrap.querySelector('.a4r-reader-page');
     if (!page) return;
+    if (r.epub) r.epub.resizeAnchor = null; // new text size moves the kept word
     this.applyTextStylesToPage(page, r);
     const viewport = page.querySelector(':scope > .a4r-page-viewport');
     const columnsHost = viewport && viewport.querySelector(':scope > .a4r-page-columns');
@@ -8079,7 +8097,10 @@ class ReadingView extends ItemView {
     this.dismissHighlightPopup({ quiet: true });
     this.fullScreen = true;
     root.addClass('a4r-fs');
-    const hint = root.createDiv({ cls: 'a4r-fs-hint', text: 'Press Esc to exit · ← → to turn pages' });
+    // Phone and iPad have no Esc key; an iPad has no mouse to call up Exit, so Exit stays up there (iPhone unchanged).
+    const touch = rvMobile();
+    const exitStays = touch && !rvPhoneLayout();
+    const hint = root.createDiv({ cls: 'a4r-fs-hint', text: touch ? 'Swipe or tap the page edges to turn pages' : 'Press Esc to exit · ← → to turn pages' });
     const hintTimer = window.setTimeout(() => hint.remove(), FULL_SCREEN_HINT_MS);
     // A small Exit button that shows whenever the mouse moves (item 17).
     const exitBtn = root.createEl('button', { cls: 'a4r-fs-exit-float', text: 'Exit full screen' });
@@ -8088,8 +8109,9 @@ class ReadingView extends ItemView {
     const noteMoved = () => {
       root.addClass('a4r-fs-moved');
       window.clearTimeout(movedTimer);
-      movedTimer = window.setTimeout(() => { if (!exitBtn.matches(':hover')) root.removeClass('a4r-fs-moved'); }, FULL_SCREEN_EXIT_MS);
+      movedTimer = window.setTimeout(() => { if (!exitStays && !exitBtn.matches(':hover')) root.removeClass('a4r-fs-moved'); }, FULL_SCREEN_EXIT_MS);
     };
+    if (exitStays) root.addClass('a4r-fs-moved');
 
     let hideTimer = null;
     const showTop = () => { window.clearTimeout(hideTimer); root.addClass('a4r-fs-top'); };
@@ -8231,7 +8253,7 @@ class ReadingView extends ItemView {
   // 'page' or 'width': the computer's pdfFit, or a phone's own phonePdfFit.
   pdfFitChoice() {
     const s = this.plugin.settings;
-    if (rvPhoneLayout()) return s.phonePdfFit === 'page' ? 'page' : 'width';
+    if (rvMobile()) return s.phonePdfFit === 'page' ? 'page' : 'width';
     return s.pdfFit === 'width' ? 'width' : 'page';
   }
 
@@ -8266,7 +8288,7 @@ class ReadingView extends ItemView {
         const b = fitSeg.createEl('button', { text: label });
         b.toggleClass('a4r-on', this.pdfFitChoice() === key);
         b.onclick = async () => {
-          if (rvPhoneLayout()) s.phonePdfFit = key;
+          if (rvMobile()) s.phonePdfFit = key;
           else s.pdfFit = key;
           await this.plugin.saveSettings();
           this.renderPdfPage(pageWrap, this.currentBook, this.store.getFm(this.currentBook), r, appEl);
@@ -8623,7 +8645,7 @@ class ReadingView extends ItemView {
       const scale = rvPhoneLayout()
         // Phone: edge to edge, and as big as the width allows.
         ? pdfFitScale(base, renderedWidth + 8, renderedHeight + 8, this.pdfFitChoice(), Infinity)
-        : pdfFitScale(base, renderedWidth, renderedHeight, this.plugin.settings.pdfFit, maxScale);
+        : pdfFitScale(base, renderedWidth, renderedHeight, this.pdfFitChoice(), maxScale);
       const viewport = pdfPage.getViewport({ scale });
 
       const box = page.createDiv({ cls: 'a4r-pdf-box' });
@@ -9189,6 +9211,7 @@ class ReadingView extends ItemView {
       const relayout = () => {
         if (!columnsHost.isConnected || this.reader !== r || r.epub.columnsHost !== columnsHost) return;
         try {
+          r.epub.resizeAnchor = null; // the text moved: the kept word may be on another page now
           const newTotal = this.layoutEpubColumns(viewport, columnsHost, r);
           let target = r.epub.page;
           // Only while the reader hasn't turned the page since.
@@ -9254,9 +9277,19 @@ class ReadingView extends ItemView {
       try {
         const priorTotal = r.epub.pageCountInChapter || 1;
         const fraction = priorTotal > 1 && Number.isFinite(r.epub.page) ? r.epub.page / (priorTotal - 1) : 0;
+        // iPad (turning it, dragging Split View): keep the first word on the
+        // page in view, the same word for the whole run of resizes until the
+        // page turns; by fraction alone it moved several paragraphs on. A
+        // computer and an iPhone keep the chapter fraction.
+        let anchor = null;
+        if (rvMobile() && !rvPhoneLayout()) {
+          const kept = r.epub.resizeAnchor;
+          anchor = kept && kept.page === r.epub.page && !kept.range.collapsed && kept.range.startContainer.isConnected ? kept.range : this.firstWordOnPage(columnsHost, r);
+        }
         const newTotal = this.layoutEpubColumns(viewport, columnsHost, r);
-        const nextPage = Math.round(fraction * (newTotal - 1));
+        const nextPage = anchor ? this.computePageForElement(anchor, columnsHost, r) : Math.round(fraction * (newTotal - 1));
         r.epub.page = Math.max(0, Math.min(newTotal - 1, Number.isFinite(nextPage) ? nextPage : 0));
+        if (anchor) r.epub.resizeAnchor = { range: anchor, page: r.epub.page };
         this.applyEpubPageOffset(columnsHost, r);
         updateNavButtons(newTotal);
         if (r.updateLocPct) r.updateLocPct();
@@ -9269,6 +9302,40 @@ class ReadingView extends ItemView {
       }
     });
     r.epub.resizeObserver.observe(viewport);
+  }
+
+  // The first letter on the reader's current page as a Range, so a relayout
+  // can find the page it moved to (computePageForElement measures any Range).
+  firstWordOnPage(columnsHost, r) {
+    const hostLeft = columnsHost.getBoundingClientRect().left;
+    const unit = (r.epub.pageWidth || 1) + (r.epub.pageGap || 0);
+    const pageOf = (rect) => Math.floor((rect.left - hostLeft + 1) / unit);
+    const range = document.createRange();
+    const walker = document.createTreeWalker(columnsHost, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.data.trim()) continue;
+      range.selectNodeContents(node);
+      const rects = [...range.getClientRects()].filter((x) => x.width || x.height);
+      if (!rects.length || pageOf(rects[rects.length - 1]) < r.epub.page) continue;
+      // Letters run in page order, so halve the text node to its first
+      // letter on this page.
+      let lo = 0;
+      let hi = node.data.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        range.setStart(node, mid);
+        range.setEnd(node, mid + 1);
+        if (pageOf(range.getBoundingClientRect()) >= r.epub.page) hi = mid;
+        else lo = mid + 1;
+      }
+      range.setStart(node, lo);
+      range.setEnd(node, lo + 1);
+      // A page holding only a picture has no letter: the next one is on a
+      // later page, so return nothing and the resize keeps the chapter fraction.
+      return pageOf(range.getBoundingClientRect()) === r.epub.page ? range : null;
+    }
+    return null;
   }
 
   // recomputeSentencePages — after a resize/font-size reflow the chapter's
@@ -9692,7 +9759,7 @@ class ReadingView extends ItemView {
   // a computer. Only a tap on the switch saves a choice.
   pdfSavedView(file) {
     const s = this.plugin.settings;
-    const map = rvPhoneLayout() ? s.phonePdfViews : s.pdfViews;
+    const map = rvMobile() ? s.phonePdfViews : s.pdfViews;
     const v = map && file ? map[file.path] : null;
     if (v === 'text' || v === 'page') return v;
     return rvPhoneLayout() ? 'text' : 'page';
@@ -9704,7 +9771,7 @@ class ReadingView extends ItemView {
     if (view === 'text' && r.pdf.hasText === false) { new Notice(PDF_NO_TEXT_MESSAGE); return; }
     if (this.currentBook) {
       const s = this.plugin.settings;
-      const key = rvPhoneLayout() ? 'phonePdfViews' : 'pdfViews';
+      const key = rvMobile() ? 'phonePdfViews' : 'pdfViews';
       if ((s[key] || {})[this.currentBook.path] !== view) {
         s[key] = { ...(s[key] || {}), [this.currentBook.path]: view };
         this.plugin.saveSettings();
@@ -10525,7 +10592,9 @@ class ReadingView extends ItemView {
     const speedChip = chips.createEl('label', { cls: 'a4r-chip a4r-listen-chip a4r-fs-speed' });
     speedChip.appendText('Speed ');
     const speedSel = speedChip.createEl('select', { cls: 'a4r-listen-speed', attr: { 'aria-label': 'Reading speed' } });
-    for (const s of TTS_SPEEDS) speedSel.createEl('option', { text: fmtSpeed(s), attr: { value: String(s) } });
+    // An iPad's voice is WebKit's, so it keeps the phone's speed steps.
+    const speeds = rvMobile() ? PHONE_TTS_SPEEDS.map(([shown]) => shown) : TTS_SPEEDS;
+    for (const s of speeds) speedSel.createEl('option', { text: fmtSpeed(s), attr: { value: String(s) } });
     speedSel.onchange = () => this.setSpeed(Number(speedSel.value));
     const voiceChip = chips.createEl('button', { cls: 'a4r-chip a4r-listen-chip a4r-listen-voice' });
     setTooltip(voiceChip, 'Voice');
@@ -10538,17 +10607,18 @@ class ReadingView extends ItemView {
       return b;
     };
     // Natural voices only read English; another reading language has no
-    // natural-voice switch to offer.
-    const natChip = (!pro || this.plugin.readingLanguage() === 'en')
+    // natural-voice switch to offer,
+    // and an iPad can't run them (no computer files), so it has none either.
+    const natChip = RV_COMPUTER_FILES && (!pro || this.plugin.readingLanguage() === 'en')
       ? proChip('a4r-listen-nat', 'Natural voices', { sw: true, tip: 'On: a natural voice reads. Off: your computer\'s own voice.' })
       : null;
     const keepChip = proChip('a4r-listen-keep', 'Keep going across chapters', { sw: true, tip: 'On: listening carries on into the next chapter by itself. Off: it stops at the end of the chapter.' });
     const wordChip = proChip('a4r-listen-word', 'Light up each word', { sw: true, tip: 'On: the word being read lights up inside the sentence.' });
     const sleepChip = proChip('a4r-listen-sleep', '🌙 Sleep timer', { tip: 'Sleep timer' });
     const hlChip = chips.createEl('button', { cls: 'a4r-chip a4r-listen-chip a4r-listen-hl' });
-    setTooltip(hlChip, 'Save the sentence being read as a highlight (H)');
+    setTooltip(hlChip, rvMobile() ? 'Save the sentence being read as a highlight' : 'Save the sentence being read as a highlight (H)');
     hlChip.createSpan({ text: '＋ Highlight sentence ' });
-    hlChip.createEl('b', { text: 'H' });
+    if (!rvMobile()) hlChip.createEl('b', { text: 'H' });
     const menu = chips.createDiv({ cls: 'a4r-ab-menu' });
     menu.hide();
     menu.createDiv({ cls: 'a4r-ab-mh', text: 'Sleep timer' });
@@ -10645,6 +10715,7 @@ class ReadingView extends ItemView {
 
   setSpeed(speed) {
     if (!Number.isFinite(speed) || speed <= 0) return;
+    if (rvMobile()) { this.setPhoneSpeed(speed); return; }
     this.plugin.settings.ttsSpeed = speed;
     this.plugin.saveSettings();
     this.updateListenBarUI();
@@ -10708,7 +10779,8 @@ class ReadingView extends ItemView {
     const lb = r && r.listenBar;
     if (!lb || !lb.keepChip) return;
     const sp = this.plugin.settings.ttsSpeed || 1;
-    const nearest = TTS_SPEEDS.reduce((a, b) => (Math.abs(b - sp) < Math.abs(a - sp) ? b : a), TTS_SPEEDS[0]);
+    const nearest = rvMobile() ? phoneSpeedStep(this.plugin.settings.phoneTtsSpeed || 1)[0]
+      : TTS_SPEEDS.reduce((a, b) => (Math.abs(b - sp) < Math.abs(a - sp) ? b : a), TTS_SPEEDS[0]);
     if (lb.speedSel && document.activeElement !== lb.speedSel) lb.speedSel.value = String(nearest);
     const voice = this.getSelectedVoice();
     const name = this.voiceShortName(voice);
@@ -10873,13 +10945,13 @@ class ReadingView extends ItemView {
       const isSpeaking = !!r.tts.playing || (synthSpeaking && !r.tts.paused);
       if (isSpeaking) this.pausePlayback();
     }
-    this.plugin.settings.listenBarHidden = true;
+    this.plugin.settings[rvListenHiddenKey()] = true;
     await this.plugin.saveSettings();
     this.renderReader(appEl);
   }
 
   async showListenBar(appEl) {
-    this.plugin.settings.listenBarHidden = false;
+    this.plugin.settings[rvListenHiddenKey()] = false;
     await this.plugin.saveSettings();
     this.renderReader(appEl);
   }
@@ -11154,7 +11226,7 @@ class ReadingView extends ItemView {
     const lang = plugin.readingLanguage();
     // A phone keeps its own pick (showPhoneVoicePopup), so a synced
     // settings file never changes the computer's voice choice.
-    if (rvPhoneLayout()) {
+    if (rvMobile()) {
       const pv = plugin.settings.phoneVoices && plugin.settings.phoneVoices[lang];
       const v = pv && plugin.systemVoices().find((x) => x.voiceURI === pv);
       if (v) return v;
@@ -11175,7 +11247,7 @@ class ReadingView extends ItemView {
   }
 
   showVoicePopup(e) {
-    if (rvPhoneLayout()) { this.showPhoneVoicePopup(e); return; }
+    if (rvMobile()) { this.showPhoneVoicePopup(e); return; }
     document.querySelectorAll('.a4r-voice-popup').forEach((n) => n.remove());
     const rect = e.currentTarget.getBoundingClientRect();
     const popup = (document.fullscreenElement || document.body).createDiv({ cls: 'a4r-voice-popup' });
@@ -11597,7 +11669,7 @@ class ReadingView extends ItemView {
     // Not on a phone (1.1.1): the stall it guards against is Chromium's; on
     // an iPhone a pause and resume in the middle of a sentence only risks
     // the voice's word events, which the word light needs.
-    if (rvPhoneLayout()) return;
+    if (rvMobile()) return;
     this.reader.tts.keepAliveTimer = window.setInterval(() => {
       if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
         window.speechSynthesis.pause();
@@ -11993,7 +12065,7 @@ class ReadingView extends ItemView {
       // Phone only (1.1.1): a timing clock carries the light (and the
       // mid-sentence page turn) on when the voice's word events stop or
       // lag; see RVWordClock. A computer keeps following its events alone.
-      const clock = rvPhoneLayout() ? this.phoneWordClock(myIndex, speech) : null;
+      const clock = rvMobile() ? this.phoneWordClock(myIndex, speech) : null;
       const show = (k, why) => {
         if (wordsOn) this.abShowWord(myIndex, k);
         while (turned < turns.length && turns[turned].word <= k) { this.followSentence(myIndex, turns[turned].page); turned += 1; }
@@ -12073,7 +12145,7 @@ class ReadingView extends ItemView {
       this.startKeepAlive();
       if (utter.rvNoSignal) window.setTimeout(() => utter.rvNoSignal(), 1500);
     };
-    if (wasBusy && rvPhoneLayout()) window.setTimeout(speakNow, PHONE_RESTART_GAP_MS);
+    if (wasBusy && rvMobile()) window.setTimeout(speakNow, PHONE_RESTART_GAP_MS);
     else speakNow();
   }
 
@@ -12528,7 +12600,7 @@ class ReadingView extends ItemView {
     // mockup: on an iPhone the faded words also broke the sentence's
     // underline into dashes (John's phone check, 2026-10-09). A PDF does too:
     // a printed page's letters can't fade.
-    if (rvPhoneLayout() || this.reader.format === 'pdf') CSS.highlights.delete('a4r-ab-read');
+    if (rvMobile() || this.reader.format === 'pdf') CSS.highlights.delete('a4r-ab-read');
     else CSS.highlights.set('a4r-ab-read', new Highlight(...words.slice(0, i).map((w) => w.range)));
     this.abCurrentWord = { idx, word: i };
   }
@@ -13358,7 +13430,7 @@ class ReadingView extends ItemView {
     // colour pop-up, and Look up with it, never came. There a selection that
     // has stopped changing for a moment counts as the release. `done` is the
     // selection last handled, so the word-snap's own change can't reopen it.
-    if (rvPhoneLayout()) {
+    if (rvMobile()) {
       let timer = 0;
       const same = (a, b) => a && b && a.startContainer === b.startContainer && a.startOffset === b.startOffset
         && a.endContainer === b.endContainer && a.endOffset === b.endOffset;
@@ -18932,7 +19004,7 @@ class ReadingDashboardView extends ItemView {
       ReadingView.prototype.renderAndroidNotYet.call(this, dash);
       return;
     }
-    if (rvPhoneLayout() && !this.plugin.isPro()) {
+    if (rvMobile() && !this.plugin.isPro()) {
       root.addClass('a4r-phone');
       ReadingView.prototype.renderPhoneProNeeded.call({ plugin: this.plugin, render: () => this.render() }, dash);
       return;
@@ -20455,7 +20527,7 @@ module.exports = class A4ReadingPlugin extends Plugin {
 
   // Phones and tablets are Pro (John, 2026-10-08), Android not yet: true when
   // this device may show nothing but the Reading tab's Pro / Android screen.
-  phoneLocked() { return rvPhoneLayout() && (rvAndroid() || !this.isPro()); }
+  phoneLocked() { return rvMobile() && (rvAndroid() || !this.isPro()); }
 
   // The seven places cards show up outside Reading Vault are Pro (John, 2026-11-15).
   cardsOutsideLocked() { return !this.isPro() || this.phoneLocked(); }
@@ -20525,7 +20597,7 @@ module.exports = class A4ReadingPlugin extends Plugin {
       if (v.screen !== 'reader') { v.render(); return; }
       // A phone may be showing the "Pro license needed" screen in place of
       // the book: draw the whole screen again.
-      if (rvPhoneLayout()) {
+      if (rvMobile()) {
         if (v.reader && v.reader.tts && v.reader.tts.playing) v.pausePlayback();
         v.render();
         return;
@@ -21320,12 +21392,12 @@ module.exports = class A4ReadingPlugin extends Plugin {
   // own step (PHONE_TTS_SPEEDS). utterRate() is what the voice is given;
   // listenPace() is the computer speed it sounds like, for time-left sums.
   utterRate() {
-    if (!rvPhoneLayout()) return this.settings.ttsSpeed || 1;
+    if (!rvMobile()) return this.settings.ttsSpeed || 1;
     return phoneSpeedStep(this.settings.phoneTtsSpeed || 1)[1];
   }
 
   listenPace() {
-    if (!rvPhoneLayout()) return this.settings.ttsSpeed || 1;
+    if (!rvMobile()) return this.settings.ttsSpeed || 1;
     return phoneSpeedStep(this.settings.phoneTtsSpeed || 1)[2];
   }
 
